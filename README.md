@@ -34,6 +34,11 @@ Detectability (Kirchenbauer detector, z-threshold 3.0):
   (baseline/control act as an empirical false-positive check)
 - `detected_*` — thresholded detector prediction for each variant
 
+Note that sampling (used for all variants, so the control can measure noise) dilutes the
+watermark signal: z-scores grow roughly with the square root of the answer length, so short
+answers can stay below the 3.0 threshold even when watermarked. Prefer the z-score over the
+boolean for comparisons.
+
 ## Setup
 
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), and network access to download

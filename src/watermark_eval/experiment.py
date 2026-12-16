@@ -80,8 +80,11 @@ def run_experiment(config: ExperimentConfig) -> pd.DataFrame:
 
     wm_synthid = build_synthid_config(config)
     wm_kirchenbauer = build_kirchenbauer_config(config)
+    # The detector must hash on the same device as generation: the green-list
+    # computation seeds torch.randperm with a device-specific RNG, so a CPU
+    # detector cannot see a watermark generated on MPS/CUDA (and vice versa).
     detector = WatermarkDetector(
-        model_config=model.config, device="cpu", watermarking_config=wm_kirchenbauer
+        model_config=model.config, device=str(device), watermarking_config=wm_kirchenbauer
     )
 
     logger.info(
@@ -122,7 +125,7 @@ def run_experiment(config: ExperimentConfig) -> pd.DataFrame:
     }
 
     results = [
-        _build_result(index, generation, similarities, detector)
+        _build_result(index, generation, similarities, detector, device)
         for index, generation in enumerate(generations)
     ]
     frame = pd.DataFrame([result.model_dump() for result in results])
@@ -154,6 +157,7 @@ def _build_result(
     generation: GeneratedVariants,
     similarities: dict[str, NDArray],
     detector: WatermarkDetector,
+    device: torch.device,
 ) -> QuestionResult:
     """Assemble the result row for one question from its generations and embeddings."""
     ids = generation.ids
@@ -172,20 +176,25 @@ def _build_result(
         fields[f"bleu_{variant}"] = bleu_score(texts["base"], texts[variant])
         fields[f"similarity_{variant}"] = float(similarities[variant][index])
     for variant in VARIANTS:
-        z_score, detected = _detect(detector, ids[variant])
+        z_score, detected = _detect(detector, ids[variant], device)
         fields[f"zscore_{variant}"] = z_score
         fields[f"detected_{variant}"] = detected
 
     return QuestionResult(**fields)  # type: ignore[arg-type]
 
 
-def _detect(detector: WatermarkDetector, generated_ids: list[int]) -> tuple[float, bool]:
+def _detect(
+    detector: WatermarkDetector, generated_ids: list[int], device: torch.device
+) -> tuple[float, bool]:
     """Run the Kirchenbauer detector on one prompt-stripped generation.
 
-    Empty generations (model emitted EOS immediately) score 0.0 / not detected.
+    The input tensor is placed on the detector's device (see ``run_experiment``
+    for why the detector shares the generation device). Empty generations (model
+    emitted EOS immediately) score 0.0 / not detected.
     """
     if not generated_ids:
         return 0.0, False
-    output = detector(torch.tensor([generated_ids], dtype=torch.long), return_dict=True)
+    input_ids = torch.tensor([generated_ids], dtype=torch.long, device=device)
+    output = detector(input_ids, return_dict=True)
     assert output.z_score is not None and output.prediction is not None
     return float(output.z_score[0]), bool(output.prediction[0])
