@@ -1,0 +1,44 @@
+[build-system]
+requires = ["uv_build>=0.6,<0.7"]
+build-backend = "uv_build"
+
+[project]
+name = "watermark-eval"
+version = "0.1.0"
+description = "Measure how SynthID and Kirchenbauer watermarking perturbs LLM-generated text"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.16.0",
+    "datasets>=5.2.0",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "pydantic>=2.14.4",
+    "sacrebleu>=2.6.0",
+    "sentence-transformers>=6.3.0",
+    "torch>=2.15.0",
+    "tqdm>=4.70.2",
+    "transformers~=5.27",
+]
+
+[project.scripts]
+watermark-eval = "watermark_eval.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.uv.build-backend]
+module-name = "watermark_eval"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
